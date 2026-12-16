@@ -16,6 +16,8 @@ include(cmake/function.cmake)         # подхватываем функции,
 add_subdirectory(lib_easy_example)    # подключаем дополнительный CMakeLists.txt из подкаталога с именем lib_easy_example
 add_subdirectory(lib_stack_on_mass)
 add_subdirectory(lib_queue_on_mass)
+add_subdirectory(lib_singly_linked_list)
+add_subdirectory(lib_double_list)
 add_subdirectory(lib_vector)
 add_subdirectory(main)                # подключаем дополнительный CMakeLists.txt из подкаталога с именем main
 
