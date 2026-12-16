@@ -29,7 +29,7 @@ public:
 template <class T>
 TQueueOnMass<T>::TQueueOnMass(size_t size) {
     if (size == 0) {
-        throw std::invalid_argument("ERROR: Queue size can't be 0!");
+        throw std::invalid_argument("error: Queue size can't be 0!");
     }
     _size = size;
     _data = new T[size];
@@ -37,6 +37,7 @@ TQueueOnMass<T>::TQueueOnMass(size_t size) {
     _back = 0;
     _isEmpty = true;
 }
+
 template <class T>
 TQueueOnMass<T>::TQueueOnMass(const TQueueOnMass& other) {
     _size = other._size;
@@ -48,6 +49,7 @@ TQueueOnMass<T>::TQueueOnMass(const TQueueOnMass& other) {
         _data[i] = other._data[i];
     }
 }
+
 template <class T>
 TQueueOnMass<T>::~TQueueOnMass() {
     delete[] _data;
@@ -57,38 +59,42 @@ template <class T>
 inline bool TQueueOnMass<T>::is_empty() const noexcept {
     return _isEmpty;
 }
+
 template <class T>
 inline bool TQueueOnMass<T>::is_full() const noexcept {
     return !_isEmpty && (_front == _back);
 }
+
 template <class T>
 inline size_t TQueueOnMass<T>::size() const noexcept {
     return _size;
 }
+
 template <class T>
 inline T& TQueueOnMass<T>::front() {
     if (is_empty()) {
-        throw std::underflow_error("ERROR: Queue underflow, can't get front!");
+        throw std::underflow_error("error: Queue underflow, can't get front!");
     }
     return _data[_front];
 }
+
 template <class T>
 inline T TQueueOnMass<T>::pop() {
     if (is_empty()) {
-        throw std::underflow_error("ERROR: Queue underflow, can't pop!");
+        throw std::underflow_error("error: Queue underflow, can't pop!");
     }
-    T val = _data[_front];
+    T value = _data[_front];
     _front = (_front + 1) % _size;
     if (_front == _back) {
         _isEmpty = true;
     }
-    return val;
+    return value;
 }
 
 template <class T>
 inline void TQueueOnMass<T>::push(const T& value) {
     if (is_full()) {
-        throw std::overflow_error("ERROR: Queue overflow, can't push!");
+        throw std::overflow_error("error: Queue overflow, can't push!");
     }
     _data[_back] = value;
     _back = (_back + 1) % _size;
