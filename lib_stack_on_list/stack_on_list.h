@@ -8,7 +8,7 @@
 
 template <class T>
 class TStackOnList {
-    TSLList<T> _data;
+    SingleList<T> _data;
     size_t _capacity;
 
 public:
