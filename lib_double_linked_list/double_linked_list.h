@@ -248,10 +248,9 @@ TNode<T>* DoubleList<T>::insert(const T& value, size_t pos) {
             searcher = searcher->prev;
         }
     }
-    TNode<T>* new_node = new TNode<T>(value, searcher, searcher->prev);
+    TNode<T>* new_node = new TNode<T>(value, searcher->prev, searcher);
     (searcher->prev)->next = new_node;
     searcher->prev = new_node;
-    ++_size;
     return new_node;
 }
 
