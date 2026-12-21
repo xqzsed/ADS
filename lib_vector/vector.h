@@ -1,346 +1,685 @@
+// Copyright 2026 xqzsed
+
+#ifndef LIB_VECTOR_VECTOR_H_
+#define LIB_VECTOR_VECTOR_H_
+
+#include <cstdlib>
 #include <iostream>
-#include <stdexcept>
-#include <random>
-#include <algorithm>
 #include <utility>
-#ifndef LIB_VECTOR_MEMDATA_H_
-#define LIB_VECTOR_MEMDATA_H_
-#endif  // LIB_VECTOR_MEMDATA_H_
 
-template<typename T>
+#include "../lib_vector/memdata.h"
+
+template <typename T>
 class TVector {
-    MemData<T> _mem;
-    size_t _front = 0;
-    size_t _back = 0;
+    TMemData<T> _mem;
+    size_t _front;
+    size_t _back;
 
-    size_t normalize_index(size_t index) const {
-        return (_front + index) % _mem._capacity;
-    }
+public:
+    explicit TVector(size_t size = 0);
+    TVector(std::initializer_list<T>);
+    TVector(const T*, size_t);
+    TVector(const TVector<T>&);
+    TVector(TVector<T>&&) noexcept;
+    ~TVector() = default;
 
-    void copy_to_linear(T* dest) const {
-        for (size_t i = 0; i < _mem._size; i++) {
-            dest[i] = _mem._data[(_front + i) % _mem._capacity];
+    inline bool is_empty() const noexcept;
+    inline bool is_full() const noexcept;
+
+    inline size_t get_size() const noexcept;
+    inline size_t get_capacity() const noexcept;
+    inline T get_front() const;
+    inline size_t get_front_idx() const;
+    inline T get_back() const;
+    inline size_t get_back_idx() const;
+    inline TMemData<T> get_mem_copy() const noexcept;
+    inline const TMemData<T>& get_mem_original() const noexcept;
+
+    inline T& front_ref();
+    inline T& back_ref();
+
+    void push_front(T) noexcept;
+    void push_front_many(T*, size_t) noexcept;
+    void push_back(T) noexcept;
+    void push_back_many(T*, size_t) noexcept;
+    void insert(T, size_t);
+    void insert_many(T*, size_t, size_t);
+
+    void pop_front();
+    void pop_front_many(size_t);
+    void pop_back();
+    void pop_back_many(size_t);
+    void erase(size_t);
+    void erase_many(size_t, size_t);
+    void shrink_to_fit();
+
+    TVector<T>& operator=(const TVector<T>&) noexcept;
+    TVector<T>& operator=(TVector<T>&&) noexcept;
+    T operator[](size_t index) const noexcept;
+    T& operator[](size_t index) noexcept;
+
+    template <typename T>
+    friend std::ostream& operator<<(std::ostream&,
+        const TVector<T>&);
+    template <typename T>
+    friend std::istream& operator>>(std::istream&,
+        TVector<T>&);
+
+    template <typename T>
+    friend void quick_sort(TVector<T>&);
+    template <typename T>
+    friend void shuffle(TVector<T>&);
+
+    // ITERATOR
+
+    template <typename Type>
+    class Iterator {
+        Type* _p_start;
+        Type* _p_cur;
+        size_t _capacity;
+        size_t _front_idx;
+        size_t _logical_pos;
+
+    public:
+        Iterator()
+            : _p_start(nullptr),
+            _p_cur(nullptr),
+            _capacity(0),
+            _front_idx(0),
+            _logical_pos(0) {
         }
-    }
-
-    void realloc_for_insert() {
-        if (!_mem.is_full()) return;
-
-        size_t new_capacity = calculate_capacity(_mem._capacity + 1);
-
-        MemData<T> new_mem;
-        new_mem.reset_memory(new_capacity);
-
-        copy_to_linear(new_mem._data);
-        new_mem._size = _mem._size;
-
-        _mem = std::move(new_mem);
-        _front = 0;
-        _back = _mem._size ? _mem._size - 1 : 0;
-    }
-
-    void realloc_for_delete() {
-        if (_mem._capacity <= MEM_STEP) return;
-
-        if (_mem._size <= _mem._capacity - MEM_STEP) {
-            size_t new_capacity = calculate_capacity(_mem._size);
-
-            MemData<T> new_mem;
-            new_mem.reset_memory(new_capacity);
-
-            copy_to_linear(new_mem._data);
-            new_mem._size = _mem._size;
-
-            _mem = std::move(new_mem);
-            _front = 0;
-            _back = _mem._size ? _mem._size - 1 : 0;
+        Iterator(Type* start, size_t capacity,
+            size_t front_idx, size_t logical_pos)
+            : _p_start(start),
+            _capacity(capacity),
+            _front_idx(front_idx),
+            _logical_pos(logical_pos) {
+            update_ptr();
         }
-    }
-
- public:
-    TVector() : _mem(0) {}
-
-    TVector(size_t size) : _mem(size), _front(0), _back(size ? size - 1 : 0) {}
-
-    TVector(std::initializer_list<T> list)
-        : _mem(list), _front(0), _back(list.size() ? list.size() - 1 : 0) {
-    }
-
-    TVector(T* arr, size_t size)
-        : _mem(arr, size), _front(0), _back(size ? size - 1 : 0) {
-    }
-
-    TVector(const TVector& other)
-        : _mem(other._mem), _front(other._front), _back(other._back) {
-    }
-
-    TVector(TVector&& other) noexcept
-        : _mem(std::move(other._mem)), _front(other._front), _back(other._back) {
-        other._front = other._back = 0;
-    }
-
-
-    bool is_empty() const noexcept { return _mem._size == 0; }
-    bool is_full() const noexcept { return _mem._size == _mem._capacity; }
-
-    size_t size() const noexcept { return _mem._size; }
-    size_t capacity() const noexcept { return _mem._capacity; }
-
-
-    T& front() {
-        if (is_empty()) throw std::out_of_range("empty");
-        return _mem._data[_front];
-    }
-
-    T& back() {
-        if (is_empty()) throw std::out_of_range("empty");
-        return _mem._data[_back];
-    }
-
-    T front() const {
-        if (is_empty()) throw std::out_of_range("empty");
-        return _mem._data[_front];
-    }
-
-    T back() const {
-        if (is_empty()) throw std::out_of_range("empty");
-        return _mem._data[_back];
-    }
-
-    T& operator[](size_t index) {
-        if (index >= _mem._size) throw std::out_of_range("index");
-        return _mem._data[normalize_index(index)];
-    }
-
-    T operator[](size_t index) const {
-        if (index >= _mem._size) throw std::out_of_range("index");
-        return _mem._data[normalize_index(index)];
-    }
-
-    void push_front(T value) {
-        realloc_for_insert();
-
-        if (is_empty()) {
-            _front = _back = 0;
-        } else {
-            _front = (_front == 0 ? _mem._capacity - 1 : _front - 1);
+        template <typename OtherType>
+        Iterator(const Iterator<OtherType>& other)
+            : _p_start(other.get_start_pointer()),
+            _capacity(other.get_capacity()),
+            _front_idx(other.get_front_idx()),
+            _logical_pos(other.get_logical_pos()) {
+            update_ptr();
         }
 
-        _mem._data[_front] = value;
-        _mem._size++;
-    }
+        inline Type* get_start_pointer() const noexcept {
+            return _p_start;
+        }
+        inline size_t get_capacity() const noexcept {
+            return _capacity;
+        }
+        inline size_t get_front_idx() const noexcept {
+            return _front_idx;
+        }
+        inline size_t get_logical_pos() const noexcept {
+            return _logical_pos;
+        }
 
-    void insert(T value, size_t pos) {
-        if (pos > _mem._size) throw std::out_of_range("pos");
+        inline bool operator==(const Iterator& other) const noexcept {
+            return (_p_start == other._p_start &&
+                _logical_pos == other._logical_pos);
+        }
+        inline bool operator!=(const Iterator& other) const noexcept {
+            return !(*this == other);
+        }
 
-        if (pos == 0) return push_front(value);
-        if (pos == _mem._size) return push_back(value);
+        inline Type& operator*() const noexcept {
+            return *_p_cur;
+        }
+        Iterator& operator++() noexcept {
+            _logical_pos++;
+            update_ptr();
+            return *this;
+        }
+        Iterator operator++(int) {
+            Iterator temp = *this;
+            _logical_pos++;
+            update_ptr();
+            return temp;
+        }
+        Iterator& operator--() {
+            _logical_pos--;
+            update_ptr();
+            return *this;
+        }
+        Iterator operator--(int) {
+            Iterator temp = *this;
+            _logical_pos--;
+            update_ptr();
+            return temp;
+        }
+        Iterator& operator=(const Iterator& other) {
+            if (this != &other) {
+                _p_start = other._p_start;
+                _capacity = other._capacity;
+                _front_idx = other._front_idx;
+                _logical_pos = other._logical_pos;
+                _p_cur = other._p_cur;
+            }
+            return *this;
+        }
+        Iterator& operator+=(int n) {
+            _logical_pos += n;
+            update_ptr();
+            return *this;
+        }
+        Iterator& operator-=(int n) {
+            _logical_pos -= n;
+            update_ptr();
+            return *this;
+        }
+        Iterator operator+(int n) const {
+            Iterator temp = *this;
+            return temp += n;
+        }
+        Iterator operator-(int n) const {
+            Iterator temp = *this;
+            return temp -= n;
+        }
 
-        realloc_for_insert();
+        Type* operator->() const noexcept {
+            return _p_cur;
+        }
 
-        if (pos < _mem._size / 2) {
-            _front = (_front == 0 ? _mem._capacity - 1 : _front - 1);
-
-            for (size_t i = 0; i < pos; i++) {
-                size_t src = normalize_index(i + 1);
-                size_t dst = normalize_index(i);
-                _mem._data[dst] = _mem._data[src];
+    private:
+        void update_ptr() {
+            if (_capacity == 0) {
+                _p_cur = nullptr;
+            }
+            else {
+                size_t phys_idx = (_front_idx + _logical_pos) % _capacity;
+                _p_cur = _p_start + phys_idx;
             }
         }
-        else {
-            _back = (_back + 1) % _mem._capacity;
+    };
 
-            for (size_t i = _mem._size; i > pos; i--) {
-                size_t src = normalize_index(i - 1);
-                size_t dst = normalize_index(i);
-                _mem._data[dst] = _mem._data[src];
-            }
-        }
+    typedef Iterator<T> iterator;
+    typedef Iterator<const T> const_iterator;
 
-        _mem._data[normalize_index(pos)] = value;
-        _mem._size++;
+    inline iterator begin() noexcept {
+        return iterator(_mem.get_data_changeable(),
+            _mem.get_capacity(), _front, 0);
+    }
+    inline iterator end() noexcept {
+        return iterator(_mem.get_data_changeable(),
+            _mem.get_capacity(), _front, _mem.get_size());
+    }
+    inline const_iterator begin() const noexcept {
+        return const_iterator(_mem.get_data_const(),
+            _mem.get_capacity(), _front, 0);
+    }
+    inline const_iterator end() const noexcept {
+        return const_iterator(_mem.get_data_const(),
+            _mem.get_capacity(), _front, _mem.get_size());
+    }
+    inline const_iterator cbegin() const noexcept {
+        return const_iterator(_mem.get_data_const(),
+            _mem.get_capacity(), _front, 0);
+    }
+    inline const_iterator cend() const noexcept {
+        return const_iterator(_mem.get_data_const(),
+            _mem.get_capacity(), _front, _mem.get_size());
     }
 
-    void pop_back() {
-        if (is_empty()) throw std::out_of_range("empty");
+private:
+    inline size_t get_mem_index(size_t i) const;
+};
 
-        _back = (_back == 0 ? _mem._capacity - 1 : _back - 1);
-        _mem._size--;
-
-        if (is_empty()) _front = _back = 0;
-
-        realloc_for_delete();
+template <typename T>
+inline bool TVector<T>::is_empty() const noexcept {
+    return _mem.is_empty();
+}
+template <typename T>
+inline bool TVector<T>::is_full() const noexcept {
+    return _mem.is_full();
+}
+template <typename T>
+inline size_t TVector<T>::get_size() const noexcept {
+    return _mem._size;
+}
+template <typename T>
+inline size_t TVector<T>::get_capacity() const noexcept {
+    return _mem._capacity;
+}
+template <typename T>
+inline T TVector<T>::get_front() const {
+    if (_mem._size != 0) {
+        return (_mem._data)[_front];
     }
-
-    void pop_front() {
-        if (is_empty()) throw std::out_of_range("empty");
-
-        _front = (_front + 1) % _mem._capacity;
-        _mem._size--;
-
-        if (is_empty()) _front = _back = 0;
-
-        realloc_for_delete();
+    else {
+        throw std::logic_error(
+            "ERROR: Vector is empty! Can't get front");
     }
-
-    void erase(size_t pos) {
-        if (pos >= _mem._size) throw std::out_of_range("pos");
-
-        if (pos == 0) return pop_front();
-        if (pos == _mem._size - 1) return pop_back();
-
-        if (pos < _mem._size / 2) {
-            for (size_t i = pos; i > 0; i--) {
-                (*this)[i] = (*this)[i - 1];
-            }
-            pop_front();
-        } else {
-            for (size_t i = pos; i < _mem._size - 1; i++) {
-                (*this)[i] = (*this)[i + 1];
-            }
-            pop_back();
-        }
+}
+template <typename T>
+inline size_t TVector<T>::get_front_idx() const {
+    if (_mem._size != 0) {
+        return _front;
     }
+    else {
+        throw std::logic_error(
+            "ERROR: Vector is empty! Can't get front");
+    }
+}
+template <typename T>
+inline T TVector<T>::get_back() const {
+    if (_mem._size != 0) {
+        return (_mem._data)[_back];
+    }
+    else {
+        throw std::logic_error(
+            "ERROR: Vector is empty! Can't get back");
+    }
+}
+template <typename T>
+inline size_t TVector<T>::get_back_idx() const {
+    if (_mem._size != 0) {
+        return _back;
+    }
+    else {
+        throw std::logic_error(
+            "ERROR: Vector is empty! Can't get back");
+    }
+}
+template <typename T>
+inline TMemData<T> TVector<T>::get_mem_copy() const noexcept {
+    return _mem;
+}
+template <typename T>
+inline const TMemData<T>& TVector<T>::get_mem_original()
+const noexcept {
+    return _mem;
+}
+template <typename T>
+inline T& TVector<T>::front_ref() {
+    if (_mem._size != 0) {
+        return (_mem._data)[_front];
+    }
+    else {
+        throw std::logic_error("ERROR: Vector is empty! Can't set front");
+    }
+}
+template <typename T>
+inline T& TVector<T>::back_ref() {
+    if (_mem._size != 0) {
+        return (_mem._data)[_back];
+    }
+    else {
+        throw std::logic_error("ERROR: Vector is empty! Can't set back");
+    }
+}
+template <typename T>
+inline size_t TVector<T>::get_mem_index(size_t i) const {
+    return ((i + _front) % _mem._capacity);
+}
 
-    void sort() {
-        if (_mem._size <= 1) return;
+// REALISATION
 
-        std::sort(_mem._data, _mem._data + _mem._size);
+template <typename T>
+TVector<T>::TVector(size_t size) {
+    TMemData<T> temp(size);
+    _mem = (std::move(temp));
+    _front = 0;
+    _back = 0;
+}
+template <typename T>
+TVector<T>::TVector(std::initializer_list<T> list) {
+    TMemData<T> temp(list);
+    _mem = (std::move(temp));
+    _front = 0;
+    if (_mem._size > 0) {
+        _back = _mem._size - 1;
+    }
+    else {
+        _back = 0;
+    }
+}
+template <typename T>
+TVector<T>::TVector(const T* array, size_t size) {
+    TMemData<T> temp(array, size);
+    _mem = (std::move(temp));
+    _front = 0;
+    if (_mem._size > 0) {
+        _back = _mem._size - 1;
+    }
+    else {
+        _back = 0;
+    }
+}
+template <typename T>
+TVector<T>::TVector(const TVector<T>& other) {
+    _mem = other._mem;
+    _front = other._front;
+    _back = other._back;
+}
+template <typename T>
+TVector<T>::TVector(TVector<T>&& other) noexcept {
+    _mem = std::move(other._mem);
+    _front = other._front;
+    other._front = 0;
+    _back = other._back;
+    other._back = 0;
+}
 
+template <typename T>
+void TVector<T>::push_front(T element) noexcept {
+    _mem._size++;
+    if (_mem._size > 1) {
+        _front = (_front + _mem._capacity - 1) % _mem._capacity;
+    }
+    _mem._data[_front] = element;
+    if (is_full()) {
+        _mem.reset_memory(_mem._size, _front);
         _front = 0;
         _back = _mem._size - 1;
     }
-
-    void shuffle() {
-        static std::mt19937 gen(std::random_device {}());
-
-        for (size_t i = _mem._size - 1; i > 0; i--) {
-            std::uniform_int_distribution<size_t> d(0, i);
-            size_t j = d(gen);
-            std::swap((*this)[i], (*this)[j]);
-        }
+}
+template <typename T>
+void TVector<T>::push_front_many(
+    T* elements, size_t size) noexcept {
+    for (int i = size - 1; i >= 0; i--) {
+        push_front(elements[i]);
     }
-
-    TVector& operator=(const TVector& other) {
-        if (this != &other) {
-            _mem = other._mem;
-            _front = other._front;
-            _back = other._back;
-        }
-        return *this;
+}
+template <typename T>
+void TVector<T>::push_back(T element) noexcept {
+    _mem._size++;
+    if (_mem._size > 1) {
+        _back = (_back + 1) % _mem._capacity;
     }
-
-    TVector& operator=(TVector&& other) noexcept {
-        if (this != &other) {
-            _mem = std::move(other._mem);
-            _front = other._front;
-            _back = other._back;
-            other._front = other._back = 0;
-        }
-        return *this;
+    _mem._data[_back] = element;
+    if (is_full()) {
+        _mem.reset_memory(_mem._size, _front);
+        _front = 0;
+        _back = _mem._size - 1;
     }
-
-    void push_back(T value) {
-        realloc_for_insert();
-
-        if (is_empty()) {
-            _front = _back = 0;
-        } else {
+}
+template <typename T>
+void TVector<T>::push_back_many(T* elements,
+    size_t size) noexcept {
+    for (int i = 0; i < size; i++) {
+        push_back(elements[i]);
+    }
+}
+template <typename T>
+void TVector<T>::insert(T element, size_t i) {
+    if (i > _mem._size) {
+        throw std::out_of_range(
+            "ERROR: Insert index out of range!");
+    }
+    else {
+        if (i == 0) {
+            push_front(element);
+        }
+        else if (i == _mem._size) {
+            push_back(element);
+        }
+        else {
+            _mem._size++;
             _back = (_back + 1) % _mem._capacity;
+            for (int j = _mem._size - 1; j > i; j--) {
+                (*this)[j] = (*this)[j - 1];
+            }
+            (*this)[i] = element;
+            if (is_full()) {
+                _mem.reset_memory(_mem._size, _front);
+                _front = 0;
+                _back = _mem._size - 1;
+            }
         }
-
-        _mem._data[_back] = value;
-        _mem._size++;
     }
-
-    friend std::ostream& operator<<(std::ostream& os, const TVector& v) {
-        os << "{ ";
-        for (size_t i = 0; i < v.size(); i++) {
-            os << v[i];
-            if (i + 1 < v.size()) os << ", ";
+}
+template <typename T>
+void TVector<T>::insert_many(T* elements, size_t size,
+    size_t i) {
+    if (i > _mem._size) {
+        throw std::out_of_range(
+            "ERROR: Insert (many) index out of range!");
+    }
+    else {
+        for (int j = 0; j < size; j++) {
+            insert(elements[j], i + j);
         }
-        os << " }";
-        return os;
     }
+}
 
-
-    friend std::istream& operator>>(std::istream& is, TVector& v) {
-        size_t n;
-        is >> n;
-        v = TVector();
-        for (size_t i = 0; i < n; i++) {
-            T x;
-            is >> x;
-            v.push_back(x);
+template <typename T>
+void TVector<T>::pop_front() {
+    if (_mem._size == 0) {
+        throw std::logic_error(
+            "ERROR: Empty vector! Can't pop front");
+    }
+    else {
+        _mem._size--;
+        if (_mem._size != 0) {
+            _front = (_front + 1) % _mem._capacity;
         }
-        return is;
+        else {
+            _front = 0;
+            _back = 0;
+        }
+        if (_mem._capacity - _mem._size > MEM_STEP) {
+            _mem.reset_memory(_mem._size, _front);
+            _front = 0;
+            if (_mem._size != 0) {
+                _back = _mem._size - 1;
+            }
+        }
     }
+}
+template <typename T>
+void TVector<T>::pop_front_many(size_t count) {
+    if (_mem._size < count) {
+        throw std::logic_error(
+            "ERROR: Popping (front) too many elements!");
+    }
+    else {
+        _mem._size -= count;
+        if (_mem._size != 0) {
+            _front = (_front + count) % _mem._capacity;
+        }
+        else {
+            _front = 0;
+            _back = 0;
+        }
+        if (_mem._capacity - _mem._size > MEM_STEP) {
+            _mem.reset_memory(_mem._size, _front);
+            _front = 0;
+            if (_mem._size != 0) {
+                _back = _mem._size - 1;
+            }
+        }
+    }
+}
+template <typename T>
+void TVector<T>::pop_back() {
+    if (_mem._size == 0) {
+        throw std::logic_error(
+            "ERROR: Empty vector! Can't pop back");
+    }
+    else {
+        _mem._size--;
+        if (_mem._size != 0) {
+            _back = (_back + _mem._capacity - 1) % _mem._capacity;
+        }
+        else {
+            _front = 0;
+            _back = 0;
+        }
+        if (_mem._capacity - _mem._size > MEM_STEP) {
+            _mem.reset_memory(_mem._size, _front);
+            _front = 0;
+            if (_mem._size != 0) {
+                _back = _mem._size - 1;
+            }
+        }
+    }
+}
+template <typename T>
+void TVector<T>::pop_back_many(size_t count) {
+    if (_mem._size < count) {
+        throw std::logic_error(
+            "ERROR: Popping (back) too many elements!");
+    }
+    else {
+        _mem._size -= count;
+        if (_mem._size != 0) {
+            _back = (_back + _mem._capacity - count) % _mem._capacity;
+        }
+        else {
+            _front = 0;
+            _back = 0;
+        }
+        if (_mem._capacity - _mem._size > MEM_STEP) {
+            _mem.reset_memory(_mem._size, _front);
+            _front = 0;
+            if (_mem._size != 0) {
+                _back = _mem._size - 1;
+            }
+        }
+    }
+}
+template <typename T>
+void TVector<T>::erase(size_t i) {
+    if (i >= _mem._size) {
+        throw std::out_of_range(
+            "ERROR: Erase index out of range!");
+    }
+    else {
+        if (i == 0) {
+            pop_front();
+        }
+        else if (i == _mem._size - 1) {
+            pop_back();
+        }
+        else {
+            _back = (_back - 1 + _mem._capacity) % _mem._capacity;
+            for (int j = i; j < _mem._size - 1; j++) {
+                (*this)[j] = (*this)[j + 1];
+            }
+            _mem._size--;
+            if (_mem._size == 0) {
+                _front = 0;
+                _back = 0;
+            }
+            if (_mem._capacity - _mem._size > MEM_STEP) {
+                _mem.reset_memory(_mem._size, _front);
+                _front = 0;
+                _back = _mem._size == 0 ? 0 : _mem._size - 1;
+            }
+        }
+    }
+}
+template <typename T>
+void TVector<T>::erase_many(size_t i, size_t count) {
+    if (i + count > _mem._size) {
+        throw std::logic_error(
+            "ERROR: Erasing too many elements!");
+    }
+    for (int j = 0; j < count; j++) {
+        erase(i);
+    }
+}
+template <typename T>
+void TVector<T>::shrink_to_fit() {
+    if (is_empty() || is_full()) {
+        return;
+    }
+    T* temp = new T[_mem._size];
+    for (size_t i = 0; i < _mem._size; i++) {
+        temp[i] = _mem._data[(_front + i) % _mem._capacity];
+    }
+    if (_mem._data) {
+        delete[] _mem._data;
+    }
+    _mem._data = temp;
+    _front = 0;
+    _back = _mem._size - 1;
+    _mem._capacity = _mem._size;
+}
 
-    // template <class Type> class Iterator;
-    // typedef Iterator<T> iterator;
+template <typename T>
+TVector<T>& TVector<T>::operator=(
+    const TVector<T>& other) noexcept {
+    if (this != &other) {
+        _mem = other._mem;
+        _front = other._front;
+        _back = other._back;
+    }
+    return (*this);
+}
+template <typename T>
+TVector<T>& TVector<T>::operator=(
+    TVector<T>&& other) noexcept {
+    if (this != &other) {
+        _mem = std::move(other._mem);
+        _front = other._front;
+        other._front = 0;
+        _back = other._back;
+        other._back = 0;
+    }
+    return (*this);
+}
+template <typename T>
+T TVector<T>::operator[](size_t i) const noexcept {
+    return _mem._data[(*this).get_mem_index(i)];
+}
+template <typename T>
+T& TVector<T>::operator[](size_t i) noexcept {
+    return _mem._data[(*this).get_mem_index(i)];
+}
 
-    // template <class T>
-    // class Iterator {
-    // private:
-    //    T* p_cur;
+template <typename T>
+void quick_sort(TVector<T>& vector) {
+    if (vector._mem.get_size() <= 1) {
+        return;
+    }
+    vector._mem.reset_memory(vector._mem.get_size(),
+        vector._front);
+    vector._front = 0;
+    vector._back = vector._mem.get_size() - 1;
+    quick_sort(vector._mem);
+}
+template <typename T>
+void shuffle(TVector<T>& vector) {
+    if (vector._mem.get_size() <= 1) {
+        return;
+    }
+    vector._mem.reset_memory(vector._mem.get_size(),
+        vector._front);
+    vector._front = 0;
+    vector._back = vector._mem.get_size() - 1;
+    shuffle(vector._mem);
+}
+template <typename T>
+std::ostream& operator<<(std::ostream& out,
+    const TVector<T>& vector) {
+    out << "{ ";
+    size_t size = vector.get_size();
+    if (size != 0) {
+        out << vector._mem.get_data_const()[vector._front];
+    }
+    for (size_t i = 1; i < size; i++) {
+        out << ", " <<
+            vector._mem.get_data_const()[vector.get_mem_index(i)];
+    }
+    out << " }";
+    return out;
+}
+template <typename T>
+std::istream& operator>>(std::istream& in,
+    TVector<T>& vector) {
+    TVector<T> temp;
+    T element;
+    in >> element;
+    while (in >> element) {
+        temp.push_back(element);
+    }
+    vector = std::move(temp);
+    return in;
+}
 
-    // public:
-    //    Iterator() {
-    //        p_cur = nullptr;
-    //    }
-    //    Iterator(T* ptr) {
-    //        p_cur = ptr;
-    //    }
-    //    Iterator(const Iterator& other) {
-    //        p_cur = other.p_cur;
-    //    }
-
-    //    Iterator& operator=(const Iterator& other) noexcept {
-    //        if (this != &other) {
-    //            p_cur = other.p_cur;
-    //            _mem = other._mem;
-    //        }
-    //        return *this;
-    //    }
-
-    //    bool operator==(const Iterator& other) const noexcept {
-    //        return p_cur == other.p_cur;
-    //    }
-    //    bool operator!=(const Iterator& other) const noexcept {
-    //        return p_cur != other.p_cur;
-    //    }
-
-    //    Iterator& operator++() noexcept {
-    //        p_cur++;
-    //        return *this;
-    //    }
-    //    Iterator operator++(int) noexcept {
-    //        Iterator temp = *this;
-    //        p_cur++;
-    //        return temp;
-    //    }
-
-    //    Iterator& operator--() noexcept {
-    //        p_cur--;
-    //        return *this;
-    //    }
-    //    Iterator operator--(int) noexcept {
-    //        Iterator temp = *this;
-    //        p_cur--;
-    //        return temp;
-    //    }
-
-    //    T& operator*() noexcept {
-    //        return *p_cur;
-    //    }
-    //    T& operator*() const noexcept {
-    //        return *p_cur;
-    //    }
-    // };
-
-    // Iterator begin() noexcept;
-    // Iterator end() noexcept;
-
-    // Iterator begin() const noexcept;
-    // Iterator end() const noexcept;
-};
+#endif  // LIB_VECTOR_VECTOR_H_
